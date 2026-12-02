@@ -53,35 +53,42 @@ class OptimizeAnnouncementImagesCommand extends Command
                 continue;
             }
 
-            try {
-                $absolutePath = AnnouncementImageProcessor::resolveAbsolutePath($currentImage);
-            } catch (\Throwable $e) {
-                $this->warn("  [FAILED] Announcement #{$announcement->id} image file not found: {$currentImage}");
-                $failedCount++;
-                continue;
+            $publicDisk = Storage::disk('public');
+            $originalSize = null;
+            $sourceInput = $currentImage;
+
+            if ($publicDisk->exists($currentImage)) {
+                $originalSize = (int) $publicDisk->size($currentImage);
+            } else {
+                try {
+                    $absolutePath = AnnouncementImageProcessor::resolveAbsolutePath($currentImage);
+                    $originalSize = (int) filesize($absolutePath);
+                    $sourceInput = $absolutePath;
+                } catch (\Throwable $e) {
+                    $this->warn("  [FAILED] Announcement #{$announcement->id} image file not found: {$currentImage}");
+                    $failedCount++;
+                    continue;
+                }
             }
 
             if ($isDryRun) {
-                $originalSize = filesize($absolutePath);
                 $originalSizeFormatted = number_format($originalSize / 1024, 1) . ' KB';
                 $this->info("  [WOULD OPTIMIZE] Announcement #{$announcement->id}: {$currentImage} ({$originalSizeFormatted})");
                 $processedCount++;
                 continue;
             }
 
-            $originalSize = filesize($absolutePath);
             try {
-                $newRelativePath = $processor->process($absolutePath);
-                $newAbsolutePath = Storage::disk('public')->path($newRelativePath);
-                $newSize = filesize($newAbsolutePath);
+                $newRelativePath = $processor->process($sourceInput);
+                $newSize = (int) $publicDisk->size($newRelativePath);
 
                 // Update database quietly without triggering model events loop
                 $announcement->image = $newRelativePath;
                 $announcement->saveQuietly();
 
                 // Delete old file if different
-                if ($currentImage !== $newRelativePath && Storage::disk('public')->exists($currentImage)) {
-                    Storage::disk('public')->delete($currentImage);
+                if ($currentImage !== $newRelativePath && $publicDisk->exists($currentImage)) {
+                    $publicDisk->delete($currentImage);
                 }
 
                 $savingPercent = round((1 - ($newSize / max(1, $originalSize))) * 100, 1);

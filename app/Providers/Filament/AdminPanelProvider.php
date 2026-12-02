@@ -68,7 +68,26 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ])
+            ->registerErrorNotification(
+                title: 'Oturum süresi doldu',
+                body: 'Güvenlik nedeniyle oturumunuzun süresi doldu. Lütfen sayfayı yenileyip işleminizi tekrar deneyin.',
+                statusCode: 419,
+            )
+            ->registerErrorNotification(
+                title: 'Yetki hatası',
+                body: 'Bu işlemi gerçekleştirmek için gerekli yetkiniz bulunmuyor.',
+                statusCode: 403,
+            )
+            ->registerErrorNotification(
+                title: 'Dosya boyutu çok büyük',
+                body: 'Yüklemek istediğiniz dosya sunucu sınırını aşıyor. Lütfen daha küçük bir dosya deneyin.',
+                statusCode: 413,
+            )
+            ->registerErrorNotification(
+                title: 'İşlem tamamlanamadı',
+                body: 'Sayfa güncellenirken beklenmeyen bir sorun oluştu. Lütfen sayfayı yenileyip tekrar deneyin.',
+            );
     }
 
     protected function getTopHeaderNavigationItems(): array

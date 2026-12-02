@@ -82,7 +82,7 @@
     <meta name="description" content="{{ $metaDescription }}">
     <meta name="robots" content="{{ $robotsDirective }}">
     @php
-        $canonicalUrl = str_replace('yeni.dosttv.com', 'dosttv.com', url()->current());
+        $canonicalUrl = url()->current();
     @endphp
     <link rel="canonical" href="{{ $canonicalUrl }}">
 

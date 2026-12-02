@@ -184,4 +184,91 @@ class AnnouncementImageOptimizationTest extends TestCase
         Storage::disk('public')->assertExists($updated->image);
         Storage::disk('public')->assertMissing($path);
     }
+
+    public function test_announcement_image_processor_and_model_work_on_remote_object_storage_disk(): void
+    {
+        $type = AnnouncementType::create(['name' => 'Genel', 'slug' => 'genel', 'is_active' => true]);
+
+        $file = UploadedFile::fake()->image('remote_poster.png', 2400, 1800);
+        $rawBytes = file_get_contents($file->getRealPath());
+        $store = ['announcements/raw_remote.png' => $rawBytes];
+
+        $remoteDisk = new class($store) {
+            public array $files;
+
+            public function __construct(array &$files)
+            {
+                $this->files = &$files;
+            }
+
+            public function path(string $path): string
+            {
+                // S3/R2 disks return relative object keys, not local filesystem paths.
+                return ltrim($path, '/');
+            }
+
+            public function exists(string $path): bool
+            {
+                return array_key_exists(ltrim($path, '/'), $this->files);
+            }
+
+            public function get(string $path): ?string
+            {
+                return $this->files[ltrim($path, '/')] ?? null;
+            }
+
+            public function put(string $path, mixed $contents): bool
+            {
+                $this->files[ltrim($path, '/')] = (string) $contents;
+                return true;
+            }
+
+            public function delete(string $path): bool
+            {
+                unset($this->files[ltrim($path, '/')]);
+                return true;
+            }
+
+            public function size(string $path): int
+            {
+                return strlen($this->files[ltrim($path, '/')] ?? '');
+            }
+        };
+
+        $localDisk = Storage::disk('local');
+        Storage::shouldReceive('disk')
+            ->with('public')
+            ->andReturn($remoteDisk);
+        Storage::shouldReceive('disk')
+            ->with('local')
+            ->andReturn($localDisk);
+
+        $announcement = Announcement::create([
+            'title' => 'Bulut Disk Duyuru',
+            'announcement_type_id' => $type->id,
+            'image' => 'announcements/raw_remote.png',
+            'is_active' => true,
+        ]);
+
+        $this->assertStringEndsWith('.webp', $announcement->image);
+        $this->assertStringStartsWith('announcements/', $announcement->image);
+        $this->assertArrayHasKey($announcement->image, $store);
+        $this->assertArrayNotHasKey('announcements/raw_remote.png', $store);
+
+        $info = getimagesizefromstring($store[$announcement->image]);
+        $this->assertSame('image/webp', $info['mime']);
+        $this->assertSame(2000, $info[0]);
+        $this->assertSame(1500, $info[1]);
+    }
+
+    public function test_admin_panel_registers_turkish_error_notifications(): void
+    {
+        $panel = \Filament\Facades\Filament::getPanel('admin');
+        $notifications = $panel->getErrorNotifications();
+
+        $this->assertSame('Oturum süresi doldu', $notifications[419]['title']);
+        $this->assertSame('Yetki hatası', $notifications[403]['title']);
+        $this->assertSame('Dosya boyutu çok büyük', $notifications[413]['title']);
+        $this->assertSame('İşlem tamamlanamadı', $notifications['']['title']);
+    }
 }
